@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Batch Watermarker</title>
+<title>Watermarker ni Hez</title>
 <style>
   :root {
     --bg: #eef0f3;
@@ -40,36 +40,26 @@
   body {
     background: var(--bg);
     color: var(--ink);
-    font: 15px/1.5 "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    font: 15px/1.45 "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   }
-  header { padding: 22px 28px 8px; }
-  h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
-  header p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+  [hidden] { display: none !important; }
 
-  .app {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px;
-    gap: 18px;
-    padding: 16px 28px 40px;
-    align-items: start;
-  }
-  @media (max-width: 900px) {
-    .app { grid-template-columns: 1fr; padding: 12px 14px 32px; }
-    header { padding: 18px 14px 4px; }
-  }
+  /* ---------- Shared pieces ---------- */
+  .top { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; padding: 12px 14px 8px; }
+  .top h1 { margin: 0; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em; }
+  .top p { margin: 0; color: var(--muted); font-size: .85rem; }
 
   .card {
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 10px;
-    padding: 16px;
+    padding: 12px;
   }
-  .card + .card { margin-top: 14px; }
-  .card h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 700; }
+  .card h2, .sec > summary { margin: 0 0 8px; font-size: .95rem; font-weight: 700; }
 
   .stage {
     position: relative;
-    min-height: 320px;
+    min-height: 240px;
     display: grid;
     place-items: center;
     border-radius: 8px;
@@ -85,19 +75,21 @@
     box-shadow: 0 1px 8px rgba(0,0,0,.25);
     display: block;
   }
-  .stage .empty { color: var(--muted); text-align: center; padding: 30px; max-width: 40ch; }
-  .hint { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
+  .stage .empty { color: var(--muted); text-align: center; padding: 24px; max-width: 40ch; }
+  .hint { color: var(--muted); font-size: .8rem; margin: 8px 0 0; }
 
   .drop {
     border: 2px dashed var(--line);
     border-radius: 10px;
-    padding: 18px 12px;
+    padding: 10px;
     text-align: center;
     color: var(--muted);
+    font-size: .88rem;
     transition: border-color .15s, background .15s;
   }
   .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
-  .drop .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .drop .row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+  .drop button { padding: 6px 10px; font-size: .85rem; }
 
   button, .btn {
     font: inherit;
@@ -109,33 +101,38 @@
     border-radius: 8px;
     cursor: pointer;
   }
+  button { white-space: nowrap; }
   button:hover, .btn:hover { border-color: var(--accent); }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   button.primary:hover { filter: brightness(1.08); }
   button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
   :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-  label.field { display: block; margin: 12px 0 0; font-weight: 600; font-size: .9rem; }
+  label.field { display: block; margin: 8px 0 0; font-weight: 600; font-size: .85rem; }
   label.field .val { float: right; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
-  input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
   select, input[type=text], input[type=number] {
-    width: 100%; font: inherit; padding: 7px 9px; margin-top: 4px;
+    width: 100%; font: inherit; font-size: .9rem; padding: 6px 8px; margin-top: 3px;
     border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink);
   }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
+  .g2 label.field, .g3 label.field { margin-top: 8px; }
+  .g3 label.field { font-size: .8rem; }
 
-  .wm-preview {
-    display: flex; align-items: center; gap: 12px; margin-top: 10px;
-  }
-  .wm-preview .thumb {
-    width: 64px; height: 64px; border-radius: 6px; border: 1px solid var(--line);
-    background: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0) 0 0 / 12px 12px;
+  .wm-row { display: flex; align-items: center; gap: 10px; }
+  .wm-row .thumb {
+    width: 40px; height: 40px; border-radius: 6px; border: 1px solid var(--line);
+    background: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0) 0 0 / 10px 10px;
     display: grid; place-items: center; overflow: hidden; flex: none;
   }
-  .wm-preview img { max-width: 100%; max-height: 100%; }
-  .wm-preview .name { color: var(--muted); font-size: .85rem; word-break: break-all; }
+  .wm-row img { max-width: 100%; max-height: 100%; }
+  .wm-row .name { color: var(--muted); font-size: .8rem; word-break: break-all; line-height: 1.25; }
 
-  .grid9 { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; margin-top: 6px; }
-  .grid9 button { padding: 0; height: 34px; font-size: 0; position: relative; }
+  .posrow { display: flex; gap: 14px; align-items: center; margin-top: 8px; }
+  .posrow .lbl { font-weight: 600; font-size: .85rem; }
+  .grid9 { display: grid; grid-template-columns: repeat(3, 26px); gap: 3px; margin-top: 4px; }
+  .grid9 button { padding: 0; height: 26px; font-size: 0; position: relative; }
   .grid9 button::after {
     content: ""; position: absolute; width: 8px; height: 8px; border-radius: 50%;
     background: var(--muted); top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -143,9 +140,11 @@
   .grid9 button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
   .grid9 button[aria-pressed="true"]::after { background: var(--accent); }
 
-  .files { max-height: 230px; overflow: auto; margin: 10px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+  .listhead { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px; }
+  .listhead button { padding: 4px 10px; font-size: .82rem; }
+  .files { margin: 8px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
   .files li {
-    display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: .88rem;
+    display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: .85rem;
     border-bottom: 1px solid var(--line); cursor: pointer;
   }
   .files li:last-child { border-bottom: 0; }
@@ -153,63 +152,108 @@
   .files li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .files li .x { padding: 0 8px; border: 0; background: none; color: var(--muted); font-size: 1.1rem; line-height: 1; }
   .files li .x:hover { color: var(--warn); }
-  .count { color: var(--muted); font-size: .88rem; }
+  .count { color: var(--muted); font-size: .85rem; }
 
-  .progress { height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 12px; display: none; }
+  .progress { height: 8px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 10px; display: none; }
   .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
-  .status { margin-top: 8px; font-size: .88rem; color: var(--muted); min-height: 1.3em; }
+  .status { margin-top: 6px; font-size: .85rem; color: var(--muted); }
+  .status:empty { display: none; }
   .status.err { color: var(--warn); }
-  .actions { display: grid; gap: 8px; margin-top: 14px; }
-  .small { font-size: .82rem; color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions button { flex: 1 1 140px; }
+  .small { font-size: .8rem; color: var(--muted); }
+
+  /* ---------- Phone and tablet: one column, folding sections, download bar pinned to the bottom ---------- */
+  .app { display: flex; flex-direction: column; gap: 12px; padding: 0 12px 12px; }
+  .preview { order: 1; }
+  .pics { order: 2; }
+  .controls { order: 3; display: flex; flex-direction: column; gap: 12px; }
+  .actionbar {
+    order: 4; position: sticky; bottom: 0; z-index: 5;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px; box-shadow: 0 -4px 14px rgba(0,0,0,.14);
+  }
+  .files { max-height: 170px; }
+
+  .sec > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 2px 0; }
+  .sec > summary::-webkit-details-marker { display: none; }
+  .sec > summary::after { content: "▾"; color: var(--muted); transition: transform .15s; }
+  .sec:not([open]) > summary::after { transform: rotate(-90deg); }
+  .sec[open] > summary { margin-bottom: 4px; }
+
+  /* ---------- Desktop: three columns that fit the window, each scrolls on its own if needed ---------- */
+  @media (min-width: 900px) {
+    html, body { height: 100%; overflow: hidden; }
+    .shell { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+    .top { padding: 10px 16px 8px; }
+    .app {
+      flex: 1; min-height: 0;
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr) 360px;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 12px; padding: 0 16px 16px;
+    }
+    .pics { grid-column: 1; grid-row: 1 / 3; order: 0; display: flex; flex-direction: column; min-height: 0; }
+    .preview { grid-column: 2; grid-row: 1 / 3; order: 0; display: flex; flex-direction: column; min-height: 0; }
+    .controls { grid-column: 3; grid-row: 1; order: 0; min-height: 0; overflow-y: auto; gap: 10px; }
+    .controls .card { padding: 10px 12px; }
+    .actionbar { grid-column: 3; grid-row: 2; order: 0; position: static; box-shadow: none; }
+    .stage { flex: 1; min-height: 0; }
+    .files { flex: 1; max-height: none; min-height: 0; }
+    .sec > summary { pointer-events: none; cursor: default; }
+    .sec > summary::after { display: none; }
+  }
 </style>
 </head>
 <body>
+<div class="shell">
 
-<header>
-  <h1>Batch Watermarker</h1>
-  <p>Add one watermark to as many pictures as you like. Everything runs in your browser, so your pictures are never uploaded anywhere.</p>
+<header class="top">
+  <h1>Watermarker ni Hez</h1>
+  <p>i jst want to finish my job faster.</p>
 </header>
 
 <main class="app">
-  <section>
-    <div class="card">
-      <h2>Preview</h2>
-      <div class="stage" id="stage">
-        <div class="empty" id="empty">Add your pictures and a watermark image to see a preview here.</div>
-        <canvas id="canvas" hidden></canvas>
-      </div>
-      <p class="hint">Click or drag on the preview to move the watermark (or shift the pattern when repeating). Not needed for a full-picture watermark. Scroll over it to resize. Every picture gets the same layout, scaled to its own dimensions.</p>
-    </div>
 
-    <div class="card">
-      <h2>Pictures</h2>
-      <div class="drop" id="drop">
-        Drop pictures or a folder here
-        <div class="row">
-          <button type="button" id="pickFiles">Choose pictures</button>
-          <button type="button" id="pickFolder">Choose a folder</button>
-        </div>
-      </div>
-      <input type="file" id="filesInput" accept="image/*" multiple hidden>
-      <input type="file" id="folderInput" webkitdirectory multiple hidden>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
-        <span class="count" id="count">No pictures yet</span>
-        <button type="button" id="clear" disabled>Clear all</button>
-      </div>
-      <ul class="files" id="fileList" hidden></ul>
+  <section class="card preview">
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">Add your pictures and a watermark image to see a preview here.</div>
+      <canvas id="canvas" hidden></canvas>
     </div>
+    <p class="hint">Click or drag on the picture to move the watermark. Scroll to resize it.</p>
   </section>
 
-  <aside>
-    <div class="card">
-      <h2>Watermark</h2>
-      <button type="button" id="pickWm">Upload watermark image</button>
-      <input type="file" id="wmInput" accept="image/*" hidden>
-      <div class="wm-preview" id="wmPreview" hidden>
-        <div class="thumb"><img id="wmImg" alt="Watermark thumbnail"></div>
-        <div class="name" id="wmName"></div>
+  <section class="card pics">
+    <h2>Pictures</h2>
+    <div class="drop" id="drop">
+      Drop pictures or a folder here
+      <div class="row">
+        <button type="button" id="pickFiles">Choose pictures</button>
+        <button type="button" id="pickFolder">Choose folder</button>
       </div>
-      <p class="small" style="margin:8px 0 0">A PNG with a transparent background works best.</p>
+    </div>
+    <input type="file" id="filesInput" accept="image/*" multiple hidden>
+    <input type="file" id="folderInput" webkitdirectory multiple hidden>
+    <div class="listhead">
+      <span class="count" id="count">No pictures yet</span>
+      <button type="button" id="clear" disabled>Clear all</button>
+    </div>
+    <ul class="files" id="fileList" hidden></ul>
+  </section>
+
+  <aside class="controls">
+
+    <details class="card sec" open>
+      <summary>Watermark</summary>
+      <div class="wm-row">
+        <button type="button" id="pickWm">Upload watermark</button>
+        <input type="file" id="wmInput" accept="image/*" hidden>
+        <span class="small" id="wmHint">PNG with a transparent background works best.</span>
+        <div class="wm-row" id="wmPreview" hidden>
+          <div class="thumb"><img id="wmImg" alt="Watermark thumbnail"></div>
+          <div class="name" id="wmName"></div>
+        </div>
+      </div>
 
       <label class="field">Layout
         <select id="layout">
@@ -219,72 +263,77 @@
         </select>
       </label>
 
-      <label class="field">Size <span class="val" id="scaleVal"></span>
-        <input type="range" id="scale" min="1" max="100" value="25">
-      </label>
-      <label class="field">Opacity <span class="val" id="opacityVal"></span>
-        <input type="range" id="opacity" min="5" max="100" value="100">
-      </label>
-      <label class="field">Rotation <span class="val" id="rotVal"></span>
-        <input type="range" id="rot" min="-180" max="180" value="0">
-      </label>
+      <div class="g3">
+        <label class="field">Size <span class="val" id="scaleVal"></span>
+          <input type="range" id="scale" min="1" max="100" value="25">
+        </label>
+        <label class="field">Opacity <span class="val" id="opacityVal"></span>
+          <input type="range" id="opacity" min="5" max="100" value="100">
+        </label>
+        <label class="field">Rotate <span class="val" id="rotVal"></span>
+          <input type="range" id="rot" min="-180" max="180" value="0">
+        </label>
+      </div>
 
       <div id="fillOpts" hidden>
         <label class="field">How to fit it to each picture
           <select id="fit">
-            <option value="cover">Cover the picture (keeps proportions, may crop edges)</option>
+            <option value="cover">Cover (keeps proportions, crops edges)</option>
             <option value="stretch">Stretch to the exact picture size</option>
-            <option value="contain">Fit inside (keeps proportions, may leave gaps)</option>
+            <option value="contain">Fit inside (may leave gaps)</option>
           </select>
         </label>
-        <p class="small" style="margin:6px 0 0">If your watermark has the same proportions as your pictures, all three give the same result.</p>
       </div>
 
       <div id="tileOpts" hidden>
-        <label class="field">Spacing between copies <span class="val" id="spacingVal"></span>
-          <input type="range" id="spacing" min="0" max="40" value="5">
-        </label>
-        <label class="field" style="display:flex; gap:8px; align-items:center; font-weight:500">
-          <input type="checkbox" id="stagger" checked style="accent-color: var(--accent)"> Offset every other row
-        </label>
+        <div class="g2">
+          <label class="field">Spacing <span class="val" id="spacingVal"></span>
+            <input type="range" id="spacing" min="0" max="40" value="5">
+          </label>
+          <label class="field" style="display:flex; gap:8px; align-items:center; font-weight:500; margin-top:26px">
+            <input type="checkbox" id="stagger" checked style="accent-color: var(--accent)"> Offset rows
+          </label>
+        </div>
       </div>
 
       <div id="singleOpts">
-
-      <div class="field" style="margin-top:14px">Position
-        <div class="grid9" id="grid9" role="group" aria-label="Position presets">
-          <button type="button" data-a="lt" aria-label="Top left" aria-pressed="false">.</button>
-          <button type="button" data-a="ct" aria-label="Top center" aria-pressed="false">.</button>
-          <button type="button" data-a="rt" aria-label="Top right" aria-pressed="false">.</button>
-          <button type="button" data-a="lm" aria-label="Middle left" aria-pressed="false">.</button>
-          <button type="button" data-a="cm" aria-label="Center" aria-pressed="false">.</button>
-          <button type="button" data-a="rm" aria-label="Middle right" aria-pressed="false">.</button>
-          <button type="button" data-a="lb" aria-label="Bottom left" aria-pressed="false">.</button>
-          <button type="button" data-a="cb" aria-label="Bottom center" aria-pressed="false">.</button>
-          <button type="button" data-a="rb" aria-label="Bottom right" aria-pressed="true">.</button>
+        <div class="posrow">
+          <div>
+            <div class="lbl">Position</div>
+            <div class="grid9" id="grid9" role="group" aria-label="Position presets">
+              <button type="button" data-a="lt" aria-label="Top left" aria-pressed="false">.</button>
+              <button type="button" data-a="ct" aria-label="Top center" aria-pressed="false">.</button>
+              <button type="button" data-a="rt" aria-label="Top right" aria-pressed="false">.</button>
+              <button type="button" data-a="lm" aria-label="Middle left" aria-pressed="false">.</button>
+              <button type="button" data-a="cm" aria-label="Center" aria-pressed="false">.</button>
+              <button type="button" data-a="rm" aria-label="Middle right" aria-pressed="false">.</button>
+              <button type="button" data-a="lb" aria-label="Bottom left" aria-pressed="false">.</button>
+              <button type="button" data-a="cb" aria-label="Bottom center" aria-pressed="false">.</button>
+              <button type="button" data-a="rb" aria-label="Bottom right" aria-pressed="true">.</button>
+            </div>
+          </div>
+          <label class="field" style="flex:1; margin:0">Edge margin <span class="val" id="marginVal"></span>
+            <input type="range" id="margin" min="0" max="15" value="3">
+          </label>
         </div>
       </div>
-      <label class="field">Edge margin <span class="val" id="marginVal"></span>
-        <input type="range" id="margin" min="0" max="15" value="3">
-      </label>
-      </div>
-    </div>
+    </details>
 
-    <div class="card">
-      <h2>Output</h2>
-      <label class="field" style="margin-top:0">Picture size
+    <details class="card sec">
+      <summary>Output</summary>
+      <label class="field" style="margin-top:4px">Picture size
         <select id="sizeMode">
           <option value="keep">Keep each picture’s own size</option>
           <option value="aspectWm">Crop to the watermark’s proportions</option>
-          <option value="sizeWm">Crop and resize to the watermark’s exact size</option>
+          <option value="sizeWm">Crop and resize to the watermark’s size</option>
           <option value="custom">Crop and resize to a custom size</option>
         </select>
       </label>
       <div id="customSize" hidden>
         <div style="display:flex; gap:8px; align-items:center; margin-top:8px">
-          <input type="number" id="cw" min="1" max="16000" value="1080" aria-label="Width in pixels">
+          <input type="number" id="cw" min="1" max="16000" value="1080" aria-label="Width in pixels" style="margin:0">
           <span>×</span>
-          <input type="number" id="ch" min="1" max="16000" value="1350" aria-label="Height in pixels">
+          <input type="number" id="ch" min="1" max="16000" value="1350" aria-label="Height in pixels" style="margin:0">
           <span class="small">px</span>
         </div>
       </div>
@@ -299,34 +348,41 @@
           </select>
         </label>
       </div>
-      <p class="small" id="sizeNote" style="margin:8px 0 0" hidden></p>
+      <p class="small" id="sizeNote" style="margin:6px 0 0" hidden></p>
 
-      <label class="field">Format
-        <select id="format">
-          <option value="original">Keep each picture’s format</option>
-          <option value="image/png">PNG</option>
-          <option value="image/jpeg">JPEG</option>
-          <option value="image/webp">WebP</option>
-        </select>
-      </label>
+      <div class="g2">
+        <label class="field">Format
+          <select id="format">
+            <option value="original">Same as original</option>
+            <option value="image/png">PNG</option>
+            <option value="image/jpeg">JPEG</option>
+            <option value="image/webp">WebP</option>
+          </select>
+        </label>
+        <label class="field">File name ending
+          <input type="text" id="suffix" value="-watermarked">
+        </label>
+      </div>
       <label class="field">Quality (JPEG and WebP) <span class="val" id="qualityVal"></span>
         <input type="range" id="quality" min="40" max="100" value="92">
       </label>
-      <label class="field">Add to file names
-        <input type="text" id="suffix" value="-watermarked">
-      </label>
+    </details>
 
-      <div class="actions">
-        <button type="button" class="primary" id="dlZip" disabled>Download all as ZIP</button>
-        <button type="button" id="dlFolder" disabled hidden>Save all to a folder</button>
-        <button type="button" id="cancel" hidden>Cancel</button>
-      </div>
-      <div class="progress" id="progress"><div id="bar"></div></div>
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-      <p class="small" id="folderNote" hidden>Saving to a folder needs Chrome, Edge, or another Chromium browser. In other browsers, use the ZIP.</p>
-    </div>
   </aside>
+
+  <div class="actionbar">
+    <div class="actions">
+      <button type="button" class="primary" id="dlZip" disabled>Download ZIP</button>
+      <button type="button" id="dlFolder" disabled hidden>Save to folder</button>
+      <button type="button" id="cancel" hidden>Cancel</button>
+    </div>
+    <div class="progress" id="progress"><div id="bar"></div></div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <p class="small" id="folderNote" style="margin:6px 0 0" hidden>Saving to a folder needs Chrome or Edge. In other browsers, use the ZIP.</p>
+  </div>
+
 </main>
+</div>
 
 <script>
 (() => {
@@ -483,8 +539,11 @@
     }
     $("empty").hidden = true;
     canvas.hidden = false;
-    const stageW = Math.max(200, $("stage").clientWidth - 20);
-    const maxH = Math.max(260, Math.min(window.innerHeight * 0.7, 720));
+    const desktop = window.matchMedia("(min-width: 900px)").matches;
+    const stageW = Math.max(120, $("stage").clientWidth - 20);
+    const maxH = desktop
+      ? Math.max(160, $("stage").clientHeight - 20)
+      : Math.max(220, Math.min(window.innerHeight * 0.5, 480));
     const g = geometry(bmp);
     const s = Math.min(stageW / g.ow, maxH / g.oh, 1.5);
     canvas.width = Math.max(1, Math.round(g.ow * s));
@@ -526,7 +585,7 @@
     drawPreview();
   }
   function syncLabels() {
-    $("scaleVal").textContent = Math.round(state.scale * 100) + "% of width";
+    $("scaleVal").textContent = Math.round(state.scale * 100) + "%";
     $("opacityVal").textContent = Math.round(state.opacity * 100) + "%";
     $("rotVal").textContent = state.rot + "°";
     $("marginVal").textContent = Math.round(state.margin * 100) + "%";
@@ -612,6 +671,7 @@
       $("wmImg").src = URL.createObjectURL(f);
       $("wmName").textContent = f.name + " (" + bmp.width + "×" + bmp.height + ")";
       $("wmPreview").hidden = false;
+      $("wmHint").hidden = true;
       setStatus("");
       updateSizeUI();
       drawPreview();
@@ -957,6 +1017,21 @@
   syncLabels();
   updateAnchorButtons();
   refreshButtons();
+
+  // Desktop shows every settings section open; phones let you fold them.
+  const mq = window.matchMedia("(min-width: 900px)");
+  const secs = document.querySelectorAll("details.sec");
+  const syncSecs = () => { if (mq.matches) secs.forEach((d) => { d.open = true; }); };
+  secs.forEach((d) => d.addEventListener("toggle", syncSecs));
+  mq.addEventListener("change", () => { syncSecs(); drawPreview(); });
+  syncSecs();
+
+  // Redraw the preview whenever its box changes size.
+  let lastW = 0, lastH = 0;
+  new ResizeObserver(() => {
+    const w = $("stage").clientWidth, h = $("stage").clientHeight;
+    if (w !== lastW || h !== lastH) { lastW = w; lastH = h; drawPreview(); }
+  }).observe($("stage"));
 })();
 </script>
 </body>
