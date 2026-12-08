@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch Watermarker</title>
+<style>
+  :root {
+    --bg: #eef0f3;
+    --panel: #ffffff;
+    --ink: #1b2430;
+    --muted: #5d6b7c;
+    --line: #d5dae1;
+    --accent: #0b6e66;
+    --accent-ink: #ffffff;
+    --accent-soft: #dff1ee;
+    --warn: #a4372b;
+    --check-a: #e4e7eb;
+    --check-b: #f3f5f7;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12171d;
+      --panel: #1b222b;
+      --ink: #e8edf3;
+      --muted: #97a4b4;
+      --line: #2d3743;
+      --accent: #3fb8aa;
+      --accent-ink: #08201d;
+      --accent-soft: #17332f;
+      --warn: #ee8b7d;
+      --check-a: #232b35;
+      --check-b: #2a333e;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  header { padding: 22px 28px 8px; }
+  h1 { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+
+  .app {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 18px;
+    padding: 16px 28px 40px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; padding: 12px 14px 32px; }
+    header { padding: 18px 14px 4px; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card + .card { margin-top: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 700; }
+
+  .stage {
+    position: relative;
+    min-height: 320px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background:
+      conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0) 0 0 / 20px 20px;
+    overflow: hidden;
+    padding: 10px;
+  }
+  .stage canvas {
+    max-width: 100%;
+    touch-action: none;
+    cursor: crosshair;
+    box-shadow: 0 1px 8px rgba(0,0,0,.25);
+    display: block;
+  }
+  .stage .empty { color: var(--muted); text-align: center; padding: 30px; max-width: 40ch; }
+  .hint { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
+
+  .drop {
+    border: 2px dashed var(--line);
+    border-radius: 10px;
+    padding: 18px 12px;
+    text-align: center;
+    color: var(--muted);
+    transition: border-color .15s, background .15s;
+  }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+  .drop .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+
+  button, .btn {
+    font: inherit;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:hover, .btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  label.field { display: block; margin: 12px 0 0; font-weight: 600; font-size: .9rem; }
+  label.field .val { float: right; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
+  select, input[type=text] {
+    width: 100%; font: inherit; padding: 7px 9px; margin-top: 4px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink);
+  }
+
+  .wm-preview {
+    display: flex; align-items: center; gap: 12px; margin-top: 10px;
+  }
+  .wm-preview .thumb {
+    width: 64px; height: 64px; border-radius: 6px; border: 1px solid var(--line);
+    background: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0) 0 0 / 12px 12px;
+    display: grid; place-items: center; overflow: hidden; flex: none;
+  }
+  .wm-preview img { max-width: 100%; max-height: 100%; }
+  .wm-preview .name { color: var(--muted); font-size: .85rem; word-break: break-all; }
+
+  .grid9 { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; margin-top: 6px; }
+  .grid9 button { padding: 0; height: 34px; font-size: 0; position: relative; }
+  .grid9 button::after {
+    content: ""; position: absolute; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted); top: 50%; left: 50%; transform: translate(-50%, -50%);
+  }
+  .grid9 button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .grid9 button[aria-pressed="true"]::after { background: var(--accent); }
+
+  .files { max-height: 230px; overflow: auto; margin: 10px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+  .files li {
+    display: flex; align-items: center; gap: 8px; padding: 5px 8px; font-size: .88rem;
+    border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  .files li:last-child { border-bottom: 0; }
+  .files li.sel { background: var(--accent-soft); }
+  .files li .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .files li .x { padding: 0 8px; border: 0; background: none; color: var(--muted); font-size: 1.1rem; line-height: 1; }
+  .files li .x:hover { color: var(--warn); }
+  .count { color: var(--muted); font-size: .88rem; }
+
+  .progress { height: 10px; background: var(--line); border-radius: 6px; overflow: hidden; margin-top: 12px; display: none; }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+  .status { margin-top: 8px; font-size: .88rem; color: var(--muted); min-height: 1.3em; }
+  .status.err { color: var(--warn); }
+  .actions { display: grid; gap: 8px; margin-top: 14px; }
+  .small { font-size: .82rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Batch Watermarker</h1>
+  <p>Add one watermark to as many pictures as you like. Everything runs in your browser, so your pictures are never uploaded anywhere.</p>
+</header>
+
+<main class="app">
+  <section>
+    <div class="card">
+      <h2>Preview</h2>
+      <div class="stage" id="stage">
+        <div class="empty" id="empty">Add your pictures and a watermark image to see a preview here.</div>
+        <canvas id="canvas" hidden></canvas>
+      </div>
+      <p class="hint">Click or drag on the preview to move the watermark (or shift the pattern when repeating). Not needed for a full-picture watermark. Scroll over it to resize. Every picture gets the same layout, scaled to its own dimensions.</p>
+    </div>
+
+    <div class="card">
+      <h2>Pictures</h2>
+      <div class="drop" id="drop">
+        Drop pictures or a folder here
+        <div class="row">
+          <button type="button" id="pickFiles">Choose pictures</button>
+          <button type="button" id="pickFolder">Choose a folder</button>
+        </div>
+      </div>
+      <input type="file" id="filesInput" accept="image/*" multiple hidden>
+      <input type="file" id="folderInput" webkitdirectory multiple hidden>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px;">
+        <span class="count" id="count">No pictures yet</span>
+        <button type="button" id="clear" disabled>Clear all</button>
+      </div>
+      <ul class="files" id="fileList" hidden></ul>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Watermark</h2>
+      <button type="button" id="pickWm">Upload watermark image</button>
+      <input type="file" id="wmInput" accept="image/*" hidden>
+      <div class="wm-preview" id="wmPreview" hidden>
+        <div class="thumb"><img id="wmImg" alt="Watermark thumbnail"></div>
+        <div class="name" id="wmName"></div>
+      </div>
+      <p class="small" style="margin:8px 0 0">A PNG with a transparent background works best.</p>
+
+      <label class="field">Layout
+        <select id="layout">
+          <option value="single">Single watermark</option>
+          <option value="tiled">Repeat across the whole picture</option>
+          <option value="fill">Watermark is already full-picture size</option>
+        </select>
+      </label>
+
+      <label class="field">Size <span class="val" id="scaleVal"></span>
+        <input type="range" id="scale" min="1" max="100" value="25">
+      </label>
+      <label class="field">Opacity <span class="val" id="opacityVal"></span>
+        <input type="range" id="opacity" min="5" max="100" value="100">
+      </label>
+      <label class="field">Rotation <span class="val" id="rotVal"></span>
+        <input type="range" id="rot" min="-180" max="180" value="0">
+      </label>
+
+      <div id="fillOpts" hidden>
+        <label class="field">How to fit it to each picture
+          <select id="fit">
+            <option value="cover">Cover the picture (keeps proportions, may crop edges)</option>
+            <option value="stretch">Stretch to the exact picture size</option>
+            <option value="contain">Fit inside (keeps proportions, may leave gaps)</option>
+          </select>
+        </label>
+        <p class="small" style="margin:6px 0 0">If your watermark has the same proportions as your pictures, all three give the same result.</p>
+      </div>
+
+      <div id="tileOpts" hidden>
+        <label class="field">Spacing between copies <span class="val" id="spacingVal"></span>
+          <input type="range" id="spacing" min="0" max="40" value="5">
+        </label>
+        <label class="field" style="display:flex; gap:8px; align-items:center; font-weight:500">
+          <input type="checkbox" id="stagger" checked style="accent-color: var(--accent)"> Offset every other row
+        </label>
+      </div>
+
+      <div id="singleOpts">
+
+      <div class="field" style="margin-top:14px">Position
+        <div class="grid9" id="grid9" role="group" aria-label="Position presets">
+          <button type="button" data-a="lt" aria-label="Top left" aria-pressed="false">.</button>
+          <button type="button" data-a="ct" aria-label="Top center" aria-pressed="false">.</button>
+          <button type="button" data-a="rt" aria-label="Top right" aria-pressed="false">.</button>
+          <button type="button" data-a="lm" aria-label="Middle left" aria-pressed="false">.</button>
+          <button type="button" data-a="cm" aria-label="Center" aria-pressed="false">.</button>
+          <button type="button" data-a="rm" aria-label="Middle right" aria-pressed="false">.</button>
+          <button type="button" data-a="lb" aria-label="Bottom left" aria-pressed="false">.</button>
+          <button type="button" data-a="cb" aria-label="Bottom center" aria-pressed="false">.</button>
+          <button type="button" data-a="rb" aria-label="Bottom right" aria-pressed="true">.</button>
+        </div>
+      </div>
+      <label class="field">Edge margin <span class="val" id="marginVal"></span>
+        <input type="range" id="margin" min="0" max="15" value="3">
+      </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Output</h2>
+      <label class="field" style="margin-top:0">Format
+        <select id="format">
+          <option value="original">Keep each picture’s format</option>
+          <option value="image/png">PNG</option>
+          <option value="image/jpeg">JPEG</option>
+          <option value="image/webp">WebP</option>
+        </select>
+      </label>
+      <label class="field">Quality (JPEG and WebP) <span class="val" id="qualityVal"></span>
+        <input type="range" id="quality" min="40" max="100" value="92">
+      </label>
+      <label class="field">Add to file names
+        <input type="text" id="suffix" value="-watermarked">
+      </label>
+
+      <div class="actions">
+        <button type="button" class="primary" id="dlZip" disabled>Download all as ZIP</button>
+        <button type="button" id="dlFolder" disabled hidden>Save all to a folder</button>
+        <button type="button" id="cancel" hidden>Cancel</button>
+      </div>
+      <div class="progress" id="progress"><div id="bar"></div></div>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+      <p class="small" id="folderNote" hidden>Saving to a folder needs Chrome, Edge, or another Chromium browser. In other browsers, use the ZIP.</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------- State ---------- */
+  const state = {
+    files: [],          // File[]
+    sel: -1,            // selected index for preview
+    wm: null,           // ImageBitmap of watermark
+    wmAspect: 1,        // height / width
+    wmName: "",
+    scale: 0.25,        // watermark width as a fraction of picture width
+    opacity: 1,
+    rot: 0,             // degrees
+    margin: 0.03,       // fraction of picture width
+    mode: "single",     // "single", "tiled" or "fill"
+    fit: "cover",       // fill mode: "cover", "stretch" or "contain"
+    spacing: 0.05,      // gap between tiles, fraction of picture width
+    stagger: true,      // offset every other row
+    anchor: "rb",       // preset anchor, or null when positioned freely
+    cx: 0.5, cy: 0.5,   // free position (center, as fractions)
+    preview: null,      // ImageBitmap of selected picture
+    busy: false,
+    cancel: false,
+  };
+
+  const IMG_EXT = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+  const isImage = (f) => f.type.startsWith("image/") || IMG_EXT.test(f.name);
+
+  /* ---------- Drawing (shared by preview and export) ---------- */
+  function watermarkCenter(w, h) {
+    if (!state.anchor) return { x: state.cx * w, y: state.cy * h };
+    const ww = w * state.scale, wh = ww * state.wmAspect;
+    // Use the rotated bounding box so a rotated mark still clears the edge.
+    const r = state.rot * Math.PI / 180;
+    const bw = Math.abs(ww * Math.cos(r)) + Math.abs(wh * Math.sin(r));
+    const bh = Math.abs(ww * Math.sin(r)) + Math.abs(wh * Math.cos(r));
+    const m = w * state.margin;
+    const [ax, ay] = state.anchor;
+    const x = ax === "l" ? m + bw / 2 : ax === "r" ? w - m - bw / 2 : w / 2;
+    const y = ay === "t" ? m + bh / 2 : ay === "b" ? h - m - bh / 2 : h / 2;
+    return { x, y };
+  }
+
+  function renderFill(ctx, w, h) {
+    const bw = state.wm.width, bh = state.wm.height;
+    let dw = w, dh = h;
+    if (state.fit !== "stretch") {
+      const k = state.fit === "cover" ? Math.max(w / bw, h / bh) : Math.min(w / bw, h / bh);
+      dw = bw * k; dh = bh * k;
+    }
+    ctx.save();
+    ctx.globalAlpha = state.opacity;
+    ctx.drawImage(state.wm, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    ctx.restore();
+  }
+
+  function renderTiled(ctx, w, h) {
+    const tw = w * state.scale, th = tw * state.wmAspect;
+    const gap = w * state.spacing;
+    const stepX = Math.max(tw + gap, w * 0.03);
+    const stepY = Math.max(th + gap, w * 0.03);
+    const ox = state.cx * w, oy = state.cy * h;
+    const r = state.rot * Math.PI / 180;
+    const cos = Math.cos(r), sin = Math.sin(r);
+    const R = Math.hypot(w, h);
+    const reach = Math.hypot(tw, th) / 2;
+    ctx.save();
+    ctx.globalAlpha = state.opacity;
+    ctx.translate(ox, oy);
+    ctx.rotate(r);
+    const nj = Math.ceil(R / stepY) + 1, ni = Math.ceil(R / stepX) + 1;
+    for (let j = -nj; j <= nj; j++) {
+      const shift = state.stagger && (j & 1) ? stepX / 2 : 0;
+      const y = j * stepY;
+      for (let i = -ni; i <= ni; i++) {
+        const x = i * stepX + shift;
+        // Skip copies that fall completely outside the picture.
+        const px = ox + x * cos - y * sin, py = oy + x * sin + y * cos;
+        if (px < -reach || py < -reach || px > w + reach || py > h + reach) continue;
+        ctx.drawImage(state.wm, x - tw / 2, y - th / 2, tw, th);
+      }
+    }
+    ctx.restore();
+  }
+
+  function render(ctx, bmp, w, h) {
+    ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, w, h);
+    if (!state.wm) return;
+    if (state.mode === "fill") { renderFill(ctx, w, h); return; }
+    if (state.mode === "tiled") { renderTiled(ctx, w, h); return; }
+    const ww = w * state.scale, wh = ww * state.wmAspect;
+    const c = watermarkCenter(w, h);
+    ctx.save();
+    ctx.globalAlpha = state.opacity;
+    ctx.translate(c.x, c.y);
+    ctx.rotate(state.rot * Math.PI / 180);
+    ctx.drawImage(state.wm, -ww / 2, -wh / 2, ww, wh);
+    ctx.restore();
+  }
+
+  /* ---------- Preview ---------- */
+  const canvas = $("canvas"), pctx = canvas.getContext("2d");
+  let previewToken = 0;
+
+  async function loadPreview() {
+    const token = ++previewToken;
+    if (state.preview) { state.preview.close?.(); state.preview = null; }
+    if (state.sel < 0 || !state.files[state.sel]) { drawPreview(); return; }
+    try {
+      const bmp = await createImageBitmap(state.files[state.sel]);
+      if (token !== previewToken) { bmp.close?.(); return; }
+      state.preview = bmp;
+    } catch (e) {
+      state.preview = null;
+    }
+    drawPreview();
+  }
+
+  function drawPreview() {
+    const bmp = state.preview;
+    if (!bmp) {
+      canvas.hidden = true;
+      $("empty").hidden = false;
+      $("empty").textContent = state.files.length
+        ? "This picture can’t be previewed, but it may still export."
+        : "Add your pictures and a watermark image to see a preview here.";
+      return;
+    }
+    $("empty").hidden = true;
+    canvas.hidden = false;
+    const stageW = Math.max(200, $("stage").clientWidth - 20);
+    const maxH = Math.max(260, Math.min(window.innerHeight * 0.7, 720));
+    const s = Math.min(stageW / bmp.width, maxH / bmp.height, 1.5);
+    canvas.width = Math.max(1, Math.round(bmp.width * s));
+    canvas.height = Math.max(1, Math.round(bmp.height * s));
+    canvas.style.width = canvas.width + "px";
+    canvas.style.height = canvas.height + "px";
+    render(pctx, bmp, canvas.width, canvas.height);
+  }
+  window.addEventListener("resize", () => drawPreview());
+
+  // Move by click and drag.
+  let dragging = false;
+  function moveTo(ev) {
+    if (!state.wm || !state.preview || state.mode === "fill") return;
+    const r = canvas.getBoundingClientRect();
+    state.cx = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+    state.cy = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+    state.anchor = null;
+    updateAnchorButtons();
+    drawPreview();
+  }
+  canvas.addEventListener("pointerdown", (e) => { dragging = true; canvas.setPointerCapture(e.pointerId); moveTo(e); });
+  canvas.addEventListener("pointermove", (e) => { if (dragging) moveTo(e); });
+  canvas.addEventListener("pointerup", () => { dragging = false; });
+  canvas.addEventListener("pointercancel", () => { dragging = false; });
+  // Resize with the scroll wheel.
+  canvas.addEventListener("wheel", (e) => {
+    if (!state.wm || state.mode === "fill") return;
+    e.preventDefault();
+    const pct = Math.round(state.scale * 100) + (e.deltaY < 0 ? 2 : -2);
+    setScale(Math.min(100, Math.max(1, pct)));
+  }, { passive: false });
+
+  /* ---------- Controls ---------- */
+  function setScale(pct) {
+    state.scale = pct / 100;
+    $("scale").value = pct;
+    syncLabels();
+    drawPreview();
+  }
+  function syncLabels() {
+    $("scaleVal").textContent = Math.round(state.scale * 100) + "% of width";
+    $("opacityVal").textContent = Math.round(state.opacity * 100) + "%";
+    $("rotVal").textContent = state.rot + "°";
+    $("marginVal").textContent = Math.round(state.margin * 100) + "%";
+    $("spacingVal").textContent = Math.round(state.spacing * 100) + "%";
+    $("qualityVal").textContent = $("quality").value + "%";
+  }
+  function updateAnchorButtons() {
+    document.querySelectorAll("#grid9 button").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.a === state.anchor)));
+  }
+
+  $("scale").addEventListener("input", (e) => setScale(+e.target.value));
+  $("opacity").addEventListener("input", (e) => { state.opacity = +e.target.value / 100; syncLabels(); drawPreview(); });
+  $("rot").addEventListener("input", (e) => { state.rot = +e.target.value; syncLabels(); drawPreview(); });
+  $("margin").addEventListener("input", (e) => { state.margin = +e.target.value / 100; syncLabels(); drawPreview(); });
+  $("quality").addEventListener("input", syncLabels);
+  $("spacing").addEventListener("input", (e) => { state.spacing = +e.target.value / 100; syncLabels(); drawPreview(); });
+  $("stagger").addEventListener("change", (e) => { state.stagger = e.target.checked; drawPreview(); });
+  $("fit").addEventListener("change", (e) => { state.fit = e.target.value; drawPreview(); });
+  let tiledTouched = false;
+  $("layout").addEventListener("change", (e) => {
+    state.mode = e.target.value;
+    const tiled = state.mode === "tiled", fill = state.mode === "fill";
+    $("tileOpts").hidden = !tiled;
+    $("singleOpts").hidden = tiled || fill;
+    $("fillOpts").hidden = !fill;
+    // Size and rotation don't apply when the watermark fills the picture.
+    $("scale").parentElement.style.display = fill ? "none" : "";
+    $("rot").parentElement.style.display = fill ? "none" : "";
+    if (tiled && !tiledTouched) {
+      // Friendlier starting point for a repeating pattern: smaller, fainter, slightly tilted.
+      tiledTouched = true;
+      state.scale = 0.15; $("scale").value = 15;
+      state.opacity = 0.4; $("opacity").value = 40;
+      state.rot = -30; $("rot").value = -30;
+      state.cx = 0.5; state.cy = 0.5;
+    }
+    syncLabels();
+    drawPreview();
+  });
+  $("grid9").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    state.anchor = b.dataset.a;
+    updateAnchorButtons();
+    drawPreview();
+  });
+
+  /* ---------- Watermark upload ---------- */
+  $("pickWm").addEventListener("click", () => $("wmInput").click());
+  $("wmInput").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const bmp = await createImageBitmap(f);
+      state.wm?.close?.();
+      state.wm = bmp;
+      state.wmAspect = bmp.height / bmp.width;
+      state.wmName = f.name;
+      $("wmImg").src = URL.createObjectURL(f);
+      $("wmName").textContent = f.name + " (" + bmp.width + "×" + bmp.height + ")";
+      $("wmPreview").hidden = false;
+      setStatus("");
+      drawPreview();
+      refreshButtons();
+    } catch (err) {
+      setStatus("That watermark file couldn’t be read. Try a PNG, JPEG, or WebP image.", true);
+    }
+  });
+
+  /* ---------- Picture list ---------- */
+  function addFiles(list) {
+    const incoming = Array.from(list).filter(isImage);
+    const skipped = list.length - incoming.length;
+    if (!incoming.length) {
+      setStatus("No pictures found in what you added.", true);
+      return;
+    }
+    const wasEmpty = state.files.length === 0;
+    for (const f of incoming) state.files.push(f);
+    if (wasEmpty) state.sel = 0;
+    renderList();
+    if (wasEmpty) loadPreview();
+    refreshButtons();
+    setStatus(skipped ? skipped + " non-picture file" + (skipped === 1 ? "" : "s") + " skipped." : "");
+  }
+
+  const MAX_LIST = 500; // keep the DOM light when thousands of pictures are added
+  function renderList() {
+    const ul = $("fileList");
+    ul.innerHTML = "";
+    const n = state.files.length;
+    $("count").textContent = n ? n.toLocaleString() + " picture" + (n === 1 ? "" : "s") + " ready" : "No pictures yet";
+    $("clear").disabled = !n;
+    ul.hidden = !n;
+    const shown = Math.min(n, MAX_LIST);
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < shown; i++) {
+      const li = document.createElement("li");
+      if (i === state.sel) li.className = "sel";
+      li.dataset.i = i;
+      const span = document.createElement("span");
+      span.className = "n"; span.textContent = state.files[i].name; span.title = state.files[i].name;
+      const x = document.createElement("button");
+      x.className = "x"; x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + state.files[i].name);
+      li.append(span, x);
+      frag.append(li);
+    }
+    ul.append(frag);
+    if (n > shown) {
+      const li = document.createElement("li");
+      li.style.cursor = "default";
+      li.textContent = "…and " + (n - shown).toLocaleString() + " more (all will be processed)";
+      ul.append(li);
+    }
+  }
+  $("fileList").addEventListener("click", (e) => {
+    const li = e.target.closest("li[data-i]");
+    if (!li) return;
+    const i = +li.dataset.i;
+    if (e.target.closest(".x")) {
+      state.files.splice(i, 1);
+      if (!state.files.length) state.sel = -1;
+      else if (state.sel >= state.files.length) state.sel = state.files.length - 1;
+      else if (i < state.sel) state.sel--;
+      renderList(); loadPreview(); refreshButtons();
+    } else {
+      state.sel = i;
+      renderList(); loadPreview();
+    }
+  });
+  $("clear").addEventListener("click", () => {
+    state.files = []; state.sel = -1;
+    renderList(); loadPreview(); refreshButtons(); setStatus("");
+  });
+
+  $("pickFiles").addEventListener("click", () => $("filesInput").click());
+  $("pickFolder").addEventListener("click", () => $("folderInput").click());
+  $("filesInput").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+  $("folderInput").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+
+  // Drag and drop, including dropped folders.
+  const drop = $("drop");
+  ["dragenter", "dragover"].forEach((t) => window.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach((t) => window.addEventListener(t, (e) => {
+    e.preventDefault();
+    if (t === "drop" || e.target === document.documentElement) drop.classList.remove("over");
+  }));
+  window.addEventListener("drop", async (e) => {
+    const items = e.dataTransfer?.items;
+    if (items && items.length && items[0].webkitGetAsEntry) {
+      const entries = Array.from(items).map((i) => i.webkitGetAsEntry()).filter(Boolean);
+      const found = [];
+      for (const en of entries) await walk(en, found);
+      addFiles(found);
+    } else if (e.dataTransfer?.files?.length) {
+      addFiles(e.dataTransfer.files);
+    }
+  });
+  async function walk(entry, out) {
+    if (entry.isFile) {
+      await new Promise((res) => entry.file((f) => { out.push(f); res(); }, res));
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      let batch;
+      do {
+        batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+        for (const c of batch) await walk(c, out);
+      } while (batch.length);
+    }
+  }
+
+  /* ---------- Export helpers ---------- */
+  function outputType(file) {
+    const sel = $("format").value;
+    if (sel !== "original") return sel;
+    const t = file.type;
+    return t === "image/jpeg" || t === "image/png" || t === "image/webp" ? t : "image/png";
+  }
+  const EXT = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp" };
+
+  function makeNamer() {
+    const used = new Set();
+    const suffix = $("suffix").value;
+    return (file, type) => {
+      const dot = file.name.lastIndexOf(".");
+      const base = (dot > 0 ? file.name.slice(0, dot) : file.name).replace(/[\\/:*?"<>|]/g, "_");
+      let name = base + suffix + EXT[type];
+      let k = 1;
+      while (used.has(name.toLowerCase())) name = base + suffix + "-" + (k++) + EXT[type];
+      used.add(name.toLowerCase());
+      return name;
+    };
+  }
+
+  async function stamp(file) {
+    const bmp = await createImageBitmap(file);
+    try {
+      const c = document.createElement("canvas");
+      c.width = bmp.width; c.height = bmp.height;
+      const ctx = c.getContext("2d");
+      const type = outputType(file);
+      if (type === "image/jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); }
+      render(ctx, bmp, c.width, c.height);
+      const q = +$("quality").value / 100;
+      const blob = await new Promise((res) => c.toBlob(res, type, q));
+      c.width = c.height = 0; // free memory
+      if (!blob) throw new Error("encode failed");
+      return { blob, type };
+    } finally {
+      bmp.close?.();
+    }
+  }
+
+  /* ---------- Minimal ZIP writer (store only: pictures are already compressed) ---------- */
+  const CRC_T = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(u8) {
+    let c = -1;
+    for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8);
+    return (c ^ -1) >>> 0;
+  }
+  class ZipPart {
+    constructor() {
+      this.parts = []; this.central = []; this.offset = 0; this.count = 0;
+      const d = new Date();
+      this.time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+      this.date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    }
+    get size() { return this.offset; }
+    async add(name, blob) {
+      const nameBytes = new TextEncoder().encode(name);
+      const data = new Uint8Array(await blob.arrayBuffer());
+      const crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true);
+      h.setUint16(4, 20, true);
+      h.setUint16(6, 0x0800, true);          // UTF-8 names
+      h.setUint16(8, 0, true);               // store
+      h.setUint16(10, this.time, true);
+      h.setUint16(12, this.date, true);
+      h.setUint32(14, crc, true);
+      h.setUint32(18, data.length, true);
+      h.setUint32(22, data.length, true);
+      h.setUint16(26, nameBytes.length, true);
+      h.setUint16(28, 0, true);
+      this.central.push({ nameBytes, crc, size: data.length, offset: this.offset });
+      this.parts.push(new Uint8Array(h.buffer), nameBytes, data);
+      this.offset += 30 + nameBytes.length + data.length;
+      this.count++;
+    }
+    finish() {
+      const cdStart = this.offset;
+      let cdSize = 0;
+      for (const e of this.central) {
+        const h = new DataView(new ArrayBuffer(46));
+        h.setUint32(0, 0x02014b50, true);
+        h.setUint16(4, 20, true);
+        h.setUint16(6, 20, true);
+        h.setUint16(8, 0x0800, true);
+        h.setUint16(10, 0, true);
+        h.setUint16(12, this.time, true);
+        h.setUint16(14, this.date, true);
+        h.setUint32(16, e.crc, true);
+        h.setUint32(20, e.size, true);
+        h.setUint32(24, e.size, true);
+        h.setUint16(28, e.nameBytes.length, true);
+        h.setUint32(42, e.offset, true);
+        this.parts.push(new Uint8Array(h.buffer), e.nameBytes);
+        cdSize += 46 + e.nameBytes.length;
+      }
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true);
+      end.setUint16(8, this.count, true);
+      end.setUint16(10, this.count, true);
+      end.setUint32(12, cdSize, true);
+      end.setUint32(16, cdStart, true);
+      this.parts.push(new Uint8Array(end.buffer));
+      return new Blob(this.parts, { type: "application/zip" });
+    }
+  }
+
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  /* ---------- Run jobs ---------- */
+  function setStatus(msg, err) {
+    const s = $("status");
+    s.textContent = msg;
+    s.classList.toggle("err", !!err);
+  }
+  function setBusy(b) {
+    state.busy = b;
+    $("cancel").hidden = !b;
+    $("progress").style.display = b ? "block" : "none";
+    refreshButtons();
+  }
+  function refreshButtons() {
+    const ready = state.files.length > 0 && !!state.wm && !state.busy;
+    $("dlZip").disabled = !ready;
+    $("dlFolder").disabled = !ready;
+  }
+  function progress(done, total) {
+    $("bar").style.width = (done / total * 100) + "%";
+    setStatus("Processing " + done.toLocaleString() + " of " + total.toLocaleString() + "…");
+  }
+
+  const SPLIT_BYTES = 1.2 * 1024 * 1024 * 1024; // keep each ZIP safely below browser and 4 GB limits
+  const SPLIT_COUNT = 50000;
+
+  $("dlZip").addEventListener("click", async () => {
+    const files = state.files.slice();
+    if (!files.length || !state.wm) return;
+    setBusy(true); state.cancel = false;
+    const namer = makeNamer();
+    let part = new ZipPart(), partNo = 1, failed = [];
+    const finished = [];
+    try {
+      for (let i = 0; i < files.length; i++) {
+        if (state.cancel) break;
+        try {
+          const { blob, type } = await stamp(files[i]);
+          await part.add(namer(files[i], type), blob);
+        } catch (e) { failed.push(files[i].name); }
+        progress(i + 1, files.length);
+        if ((part.size > SPLIT_BYTES || part.count >= SPLIT_COUNT) && i < files.length - 1) {
+          finished.push(part.finish());
+          part = new ZipPart(); partNo++;
+        }
+        if (i % 10 === 9) await new Promise((r) => setTimeout(r)); // let the UI breathe
+      }
+      if (part.count) finished.push(part.finish());
+      if (state.cancel) { setStatus("Cancelled."); }
+      else if (!finished.length) { setStatus("Nothing could be processed.", true); }
+      else {
+        finished.forEach((b, k) => saveBlob(b, finished.length === 1 ? "watermarked-pictures.zip" : "watermarked-pictures-part" + (k + 1) + ".zip"));
+        const ok = files.length - failed.length;
+        setStatus("Done. " + ok.toLocaleString() + " picture" + (ok === 1 ? "" : "s") + " saved" +
+          (finished.length > 1 ? " in " + finished.length + " ZIP files (allow multiple downloads if your browser asks)." : ".") +
+          (failed.length ? " " + failed.length + " couldn’t be read: " + failed.slice(0, 5).join(", ") + (failed.length > 5 ? "…" : "") : ""),
+          failed.length > 0);
+      }
+    } catch (e) {
+      setStatus("Something went wrong: " + e.message, true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  if (window.showDirectoryPicker) {
+    $("dlFolder").hidden = false;
+  } else {
+    $("folderNote").hidden = false;
+  }
+  $("dlFolder").addEventListener("click", async () => {
+    const files = state.files.slice();
+    if (!files.length || !state.wm) return;
+    let dir;
+    try { dir = await window.showDirectoryPicker({ mode: "readwrite" }); }
+    catch (e) { return; } // person closed the picker
+    setBusy(true); state.cancel = false;
+    const namer = makeNamer();
+    const failed = [];
+    let saved = 0;
+    try {
+      for (let i = 0; i < files.length; i++) {
+        if (state.cancel) break;
+        try {
+          const { blob, type } = await stamp(files[i]);
+          const fh = await dir.getFileHandle(namer(files[i], type), { create: true });
+          const w = await fh.createWritable();
+          await w.write(blob);
+          await w.close();
+          saved++;
+        } catch (e) { failed.push(files[i].name); }
+        progress(i + 1, files.length);
+      }
+      setStatus((state.cancel ? "Cancelled. " : "Done. ") + saved.toLocaleString() + " picture" + (saved === 1 ? "" : "s") + " saved to your folder." +
+        (failed.length ? " " + failed.length + " failed: " + failed.slice(0, 5).join(", ") + (failed.length > 5 ? "…" : "") : ""),
+        failed.length > 0);
+    } catch (e) {
+      setStatus("Something went wrong: " + e.message, true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  $("cancel").addEventListener("click", () => { state.cancel = true; });
+
+  /* ---------- Init ---------- */
+  syncLabels();
+  updateAnchorButtons();
+  refreshButtons();
+})();
+</script>
+</body>
+</html>
