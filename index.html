@@ -118,7 +118,7 @@
   label.field { display: block; margin: 12px 0 0; font-weight: 600; font-size: .9rem; }
   label.field .val { float: right; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
   input[type=range] { width: 100%; accent-color: var(--accent); margin: 4px 0 0; }
-  select, input[type=text] {
+  select, input[type=text], input[type=number] {
     width: 100%; font: inherit; padding: 7px 9px; margin-top: 4px;
     border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink);
   }
@@ -272,7 +272,36 @@
 
     <div class="card">
       <h2>Output</h2>
-      <label class="field" style="margin-top:0">Format
+      <label class="field" style="margin-top:0">Picture size
+        <select id="sizeMode">
+          <option value="keep">Keep each picture’s own size</option>
+          <option value="aspectWm">Crop to the watermark’s proportions</option>
+          <option value="sizeWm">Crop and resize to the watermark’s exact size</option>
+          <option value="custom">Crop and resize to a custom size</option>
+        </select>
+      </label>
+      <div id="customSize" hidden>
+        <div style="display:flex; gap:8px; align-items:center; margin-top:8px">
+          <input type="number" id="cw" min="1" max="16000" value="1080" aria-label="Width in pixels">
+          <span>×</span>
+          <input type="number" id="ch" min="1" max="16000" value="1350" aria-label="Height in pixels">
+          <span class="small">px</span>
+        </div>
+      </div>
+      <div id="focusWrap" hidden>
+        <label class="field">Keep this part when cropping
+          <select id="focus">
+            <option value="center">Center</option>
+            <option value="top">Top</option>
+            <option value="bottom">Bottom</option>
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+      </div>
+      <p class="small" id="sizeNote" style="margin:8px 0 0" hidden></p>
+
+      <label class="field">Format
         <select id="format">
           <option value="original">Keep each picture’s format</option>
           <option value="image/png">PNG</option>
@@ -315,6 +344,9 @@
     opacity: 1,
     rot: 0,             // degrees
     margin: 0.03,       // fraction of picture width
+    sizeMode: "keep",   // "keep", "aspectWm", "sizeWm" or "custom"
+    focus: "center",    // which part of each picture survives a crop
+    cw: 1080, ch: 1350, // custom output size
     mode: "single",     // "single", "tiled" or "fill"
     fit: "cover",       // fill mode: "cover", "stretch" or "contain"
     spacing: 0.05,      // gap between tiles, fraction of picture width
@@ -386,11 +418,28 @@
     ctx.restore();
   }
 
+  const FOCUS = { center: [0.5, 0.5], top: [0.5, 0], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5] };
+  // Works out the output size and which part of the picture to keep.
+  function geometry(bmp) {
+    const bw = bmp.width, bh = bmp.height, wm = state.wm;
+    let A = null, fixed = null;
+    if (state.sizeMode === "aspectWm" && wm) A = wm.width / wm.height;
+    else if (state.sizeMode === "sizeWm" && wm) { A = wm.width / wm.height; fixed = [wm.width, wm.height]; }
+    else if (state.sizeMode === "custom" && state.cw > 0 && state.ch > 0) { A = state.cw / state.ch; fixed = [state.cw, state.ch]; }
+    if (A === null) return { ow: bw, oh: bh, sx: 0, sy: 0, sw: bw, sh: bh };
+    let sw, sh;
+    if (bw / bh > A) { sh = bh; sw = Math.min(bw, Math.max(1, Math.round(bh * A))); }
+    else { sw = bw; sh = Math.min(bh, Math.max(1, Math.round(bw / A))); }
+    const [fx, fy] = FOCUS[state.focus] || FOCUS.center;
+    return { ow: fixed ? fixed[0] : sw, oh: fixed ? fixed[1] : sh, sx: (bw - sw) * fx, sy: (bh - sh) * fy, sw, sh };
+  }
+
   function render(ctx, bmp, w, h) {
     ctx.clearRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(bmp, 0, 0, w, h);
+    const g = geometry(bmp);
+    ctx.drawImage(bmp, g.sx, g.sy, g.sw, g.sh, 0, 0, w, h);
     if (!state.wm) return;
     if (state.mode === "fill") { renderFill(ctx, w, h); return; }
     if (state.mode === "tiled") { renderTiled(ctx, w, h); return; }
@@ -436,9 +485,10 @@
     canvas.hidden = false;
     const stageW = Math.max(200, $("stage").clientWidth - 20);
     const maxH = Math.max(260, Math.min(window.innerHeight * 0.7, 720));
-    const s = Math.min(stageW / bmp.width, maxH / bmp.height, 1.5);
-    canvas.width = Math.max(1, Math.round(bmp.width * s));
-    canvas.height = Math.max(1, Math.round(bmp.height * s));
+    const g = geometry(bmp);
+    const s = Math.min(stageW / g.ow, maxH / g.oh, 1.5);
+    canvas.width = Math.max(1, Math.round(g.ow * s));
+    canvas.height = Math.max(1, Math.round(g.oh * s));
     canvas.style.width = canvas.width + "px";
     canvas.style.height = canvas.height + "px";
     render(pctx, bmp, canvas.width, canvas.height);
@@ -495,6 +545,28 @@
   $("quality").addEventListener("input", syncLabels);
   $("spacing").addEventListener("input", (e) => { state.spacing = +e.target.value / 100; syncLabels(); drawPreview(); });
   $("stagger").addEventListener("change", (e) => { state.stagger = e.target.checked; drawPreview(); });
+  function updateSizeUI() {
+    const m = state.sizeMode, wm = state.wm;
+    $("customSize").hidden = m !== "custom";
+    $("focusWrap").hidden = m === "keep";
+    const note = $("sizeNote");
+    let msg = "";
+    if ((m === "aspectWm" || m === "sizeWm") && !wm) msg = "Upload a watermark first. Until then, pictures keep their own size.";
+    else if (m === "aspectWm") msg = "Every picture is cropped to the watermark’s proportions (" + wm.width + ":" + wm.height + ") and keeps as much resolution as it has. Sizes may still differ between pictures.";
+    else if (m === "sizeWm") msg = "Every picture is cropped and resized to exactly " + wm.width + "×" + wm.height + " px. Smaller pictures are enlarged.";
+    else if (m === "custom") msg = "Every picture is cropped and resized to exactly " + state.cw + "×" + state.ch + " px. Smaller pictures are enlarged.";
+    note.hidden = !msg;
+    note.textContent = msg;
+  }
+  $("sizeMode").addEventListener("change", (e) => { state.sizeMode = e.target.value; updateSizeUI(); drawPreview(); });
+  $("focus").addEventListener("change", (e) => { state.focus = e.target.value; drawPreview(); });
+  function readCustom() {
+    const clamp = (v) => Math.min(16000, Math.max(1, parseInt(v, 10) || 0));
+    state.cw = clamp($("cw").value); state.ch = clamp($("ch").value);
+    updateSizeUI(); drawPreview();
+  }
+  $("cw").addEventListener("input", readCustom);
+  $("ch").addEventListener("input", readCustom);
   $("fit").addEventListener("change", (e) => { state.fit = e.target.value; drawPreview(); });
   let tiledTouched = false;
   $("layout").addEventListener("change", (e) => {
@@ -541,6 +613,7 @@
       $("wmName").textContent = f.name + " (" + bmp.width + "×" + bmp.height + ")";
       $("wmPreview").hidden = false;
       setStatus("");
+      updateSizeUI();
       drawPreview();
       refreshButtons();
     } catch (err) {
@@ -677,7 +750,8 @@
     const bmp = await createImageBitmap(file);
     try {
       const c = document.createElement("canvas");
-      c.width = bmp.width; c.height = bmp.height;
+      const g = geometry(bmp);
+      c.width = g.ow; c.height = g.oh;
       const ctx = c.getContext("2d");
       const type = outputType(file);
       if (type === "image/jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); }
